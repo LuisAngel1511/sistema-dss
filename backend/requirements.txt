@@ -1,0 +1,7 @@
+Flask
+SQLAlchemy
+mysql-connector-python
+pandas
+numpy
+scipy
+python-dotenv

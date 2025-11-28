@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% block content %}
+
+<h2 class="mb-4">Dashboard de Control Estratégico</h2>
+
+<!-- Tarjetas superiores -->
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="card shadow-sm h-100">
+      <div class="card-body">
+        <h6 class="text-muted">Ingresos Totales</h6>
+        <h3 id="card-ingresos">$0.00</h3>
+        <small class="text-success">Acumulado</small>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card shadow-sm h-100">
+      <div class="card-body">
+        <h6 class="text-muted">ROI Promedio</h6>
+        <h3 id="card-roi">0%</h3>
+        <small class="text-muted">Rentabilidad Operativa</small>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card shadow-sm h-100">
+      <div class="card-body">
+        <h6 class="text-muted">Densidad Defectos</h6>
+        <h3 id="card-densidad">0.00</h3>
+        <small class="text-muted">Defectos / 1000 hrs</small>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card shadow-sm h-100">
+      <div class="card-body">
+        <h6 class="text-muted">Proyectos Activos</h6>
+        <h3 id="card-proyectos-activos">0</h3>
+        <small class="text-muted">Cartera Actual</small>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Fila central: línea + anillo -->
+<div class="row g-3 mb-4">
+  <div class="col-md-8">
+    <div class="card shadow-sm h-100">
+      <div class="card-body">
+        <h5 class="card-title">Tendencia de Calidad (Errores Reportados)</h5>
+        <canvas id="chartTendencia" height="90"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card shadow-sm h-100">
+      <div class="card-body">
+        <h5 class="card-title">Ingresos Top Clientes</h5>
+        <canvas id="chartTopClientes" height="220"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Balanced Scorecard -->
+<div class="card shadow-sm">
+  <div class="card-body">
+    <h5 class="card-title">Balanced Scorecard (Seguimiento de OKRs)</h5>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle">
+        <thead>
+          <tr>
+            <th>Perspectiva</th>
+            <th>Objetivo Estratégico (OKR)</th>
+            <th>Meta</th>
+            <th>Estado Actual</th>
+            <th>Semáforo</th>
+          </tr>
+        </thead>
+        <tbody id="bsc-body">
+          <!-- filas BSC por JS -->
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+let chartTendencia;
+let chartTopClientes;
+
+function colorSemaforo(label) {
+  if (label === 'Excelente') return 'badge bg-success';
+  if (label === 'Cumplido') return 'badge bg-primary';
+  if (label === 'En Progreso') return 'badge bg-info text-dark';
+  if (label === 'Atención') return 'badge bg-warning text-dark';
+  return 'badge bg-danger';
+}
+
+async function cargarDashboard() {
+  const resp = await fetch('/api/dashboard-kpis');
+  const data = await resp.json();
+
+  // Tarjetas
+  const cards = data.cards;
+  document.getElementById('card-ingresos').innerText =
+      cards.ingresos_totales.toLocaleString('es-MX', {
+        style: 'currency',
+        currency: 'MXN'
+      });
+  document.getElementById('card-roi').innerText =
+      (cards.roi_promedio * 100).toFixed(2) + '%';
+  document.getElementById('card-densidad').innerText =
+      cards.densidad_defectos.toFixed(2);
+  document.getElementById('card-proyectos-activos').innerText =
+      cards.proyectos_activos;
+
+  // Tendencia de calidad (línea)
+  const labelsT = data.tendencia_calidad.map(p => p.label);
+  const valoresT = data.tendencia_calidad.map(p => p.valor);
+  const ctxT = document.getElementById('chartTendencia').getContext('2d');
+  if (chartTendencia) chartTendencia.destroy();
+  chartTendencia = new Chart(ctxT, {
+    type: 'line',
+    data: {
+      labels: labelsT,
+      datasets: [{
+        label: 'Errores reportados',
+        data: valoresT,
+        fill: true,
+        tension: 0.2
+      }]
+    }
+  });
+
+  // Top clientes (anillo)
+  const labelsC = data.top_clientes.map(c => c.cliente);
+  const valoresC = data.top_clientes.map(c => c.ingresos);
+  const ctxC = document.getElementById('chartTopClientes').getContext('2d');
+  if (chartTopClientes) chartTopClientes.destroy();
+  chartTopClientes = new Chart(ctxC, {
+    type: 'doughnut',
+    data: {
+      labels: labelsC,
+      datasets: [{
+        data: valoresC
+      }]
+    }
+  });
+
+  // Balanced Scorecard
+  const tbody = document.getElementById('bsc-body');
+  tbody.innerHTML = '';
+  data.bsc.forEach(row => {
+    const tr = document.createElement('tr');
+
+    const tdPersp = document.createElement('td');
+    tdPersp.textContent = row.perspectiva;
+    tr.appendChild(tdPersp);
+
+    const tdObj = document.createElement('td');
+    tdObj.textContent = row.objetivo;
+    tr.appendChild(tdObj);
+
+    const tdMeta = document.createElement('td');
+    tdMeta.textContent = row.meta;
+    tr.appendChild(tdMeta);
+
+    const tdEstado = document.createElement('td');
+    tdEstado.textContent = row.estado_actual;
+    tr.appendChild(tdEstado);
+
+    const tdSem = document.createElement('td');
+    const span = document.createElement('span');
+    span.className = colorSemaforo(row.semaforo);
+    span.textContent = row.semaforo;
+    tdSem.appendChild(span);
+    tr.appendChild(tdSem);
+
+    tbody.appendChild(tr);
+  });
+}
+
+cargarDashboard();
+</script>
+{% endblock %}

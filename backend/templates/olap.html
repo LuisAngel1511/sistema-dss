@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block content %}
+
+<h2 class="mb-4">Explorador OLAP</h2>
+
+<div class="card shadow-sm mb-3">
+  <div class="card-body">
+    <form class="row g-3 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label">Slice: Año</label>
+        <select id="anio" class="form-select">
+          <option value="all">Todos los años (Histórico)</option>
+          <option value="2020">2020</option>
+          <option value="2021">2021</option>
+          <option value="2022">2022</option>
+          <option value="2023">2023</option>
+          <option value="2024">2024</option>
+          <option value="2025">2025</option>
+          <option value="2026">2026</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Dice: Dimensión</label>
+        <select id="dimension" class="form-select">
+          <option value="cliente">Por Cliente</option>
+          <option value="equipo">Por Equipo de Desarrollo</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Métrica: Valor</label>
+        <select id="metrica" class="form-select">
+          <option value="ingresos">Ingresos facturados ($)</option>
+          <option value="horas">Horas invertidas</option>
+          <option value="defectos">Total defectos</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <button type="button" class="btn btn-primary w-100 mt-2" onclick="cargarOLAP()">
+          Actualizar Cubo
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-md-8">
+    <div class="card shadow-sm h-100">
+      <div class="card-body">
+        <h5 id="titulo-grafica" class="card-title">Análisis OLAP</h5>
+        <canvas id="olapChart" height="120"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card shadow-sm h-100">
+      <div class="card-body">
+        <h5 class="card-title">Detalle (Drill-down)</h5>
+        <div class="table-responsive" style="max-height: 320px; overflow-y: auto;">
+          <table class="table table-sm align-middle">
+            <thead>
+              <tr>
+                <th>Dimensión</th>
+                <th class="text-end">Valor</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-detalle">
+            </tbody>
+            <tfoot>
+              <tr>
+                <th class="text-end">TOTAL</th>
+                <th class="text-end" id="total-detalle"></th>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+let chart;
+
+function formatoValor(valor, metrica) {
+  if (metrica === 'ingresos') {
+    return valor.toLocaleString('es-MX', {
+      style: 'currency',
+      currency: 'MXN'
+    });
+  } else {
+    return valor.toLocaleString('es-MX', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+  }
+}
+
+function tituloGrafica(anio, dimension, metrica) {
+  const dimTxt = dimension === 'cliente' ? 'Clientes' : 'Equipo de Desarrollo';
+  let metTxt = '';
+  if (metrica === 'ingresos') metTxt = 'Ingresos facturados';
+  else if (metrica === 'horas') metTxt = 'Horas invertidas';
+  else if (metrica === 'defectos') metTxt = 'Total defectos';
+
+  const anioTxt = (anio === 'all') ? '(Histórico)' : `(${anio})`;
+  return `${metTxt} por ${dimTxt} ${anioTxt}`;
+}
+
+async function cargarOLAP() {
+  const anio = document.getElementById('anio').value;
+  const dimension = document.getElementById('dimension').value;
+  const metrica = document.getElementById('metrica').value;
+
+  const resp = await fetch(`/api/olap?anio=${anio}&dimension=${dimension}&metrica=${metrica}`);
+  const data = await resp.json();
+
+  if (data.error) {
+    alert(data.error);
+    return;
+  }
+
+  // Actualizar título
+  document.getElementById('titulo-grafica').innerText = tituloGrafica(anio, dimension, metrica);
+
+  // Gráfica
+  const ctx = document.getElementById('olapChart').getContext('2d');
+  if (chart) chart.destroy();
+  chart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: data.labels,
+      datasets: [{
+        label: 'Valor',
+        data: data.values
+      }]
+    }
+  });
+
+  // Tabla detalle
+  const tbody = document.getElementById('tabla-detalle');
+  tbody.innerHTML = '';
+  data.detalle.forEach(row => {
+    const tr = document.createElement('tr');
+
+    const tdDim = document.createElement('td');
+    tdDim.textContent = row.dimension;
+    tr.appendChild(tdDim);
+
+    const tdVal = document.createElement('td');
+    tdVal.className = 'text-end';
+    tdVal.textContent = formatoValor(row.valor, metrica);
+    tr.appendChild(tdVal);
+
+    tbody.appendChild(tr);
+  });
+
+  // Total
+  document.getElementById('total-detalle').textContent = formatoValor(data.total, metrica);
+}
+
+// carga inicial
+cargarOLAP();
+</script>
+
+{% endblock %}

@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block content %}
+
+<h2 class="mb-4">Predicción de Defectos (Distribución de Rayleigh)</h2>
+
+<div class="row g-3">
+  <div class="col-md-5">
+    <div class="card shadow-sm h-100">
+      <div class="card-body">
+        <h5 class="card-title">Selecciona un proyecto existente</h5>
+        <p class="text-muted small">
+          Usa un proyecto de los existentes y predice la cantidad de defectos basados en el esfuerzo estimado.
+        </p>
+
+        <div class="mb-3">
+          <label class="form-label">Proyecto</label>
+          <select id="proyecto" class="form-select">
+            <option value="">Selecciona un proyecto</option>
+            <!-- Lista de proyectos cargados dinámicamente -->
+          </select>
+        </div>
+
+        <button class="btn btn-primary w-100" onclick="calcularPrediccion()">
+          Calcular predicción
+        </button>
+
+        <a href="/prediccion/logout" class="btn btn-secondary w-100">Cerrar sesión</a>
+
+
+        <div id="mensaje-error" class="alert alert-danger mt-3 d-none"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-7">
+    <div class="card shadow-sm h-100">
+      <div class="card-body">
+        <h5 class="card-title">Resultado de la predicción</h5>
+        <p class="text-muted small">
+          Los valores se interpretan como número esperado de defectos en el proyecto según el esfuerzo estimado.
+        </p>
+
+        <dl class="row" id="resultado-contenido" style="display: none;">
+          <dt class="col-sm-5">Proyecto</dt>
+          <dd class="col-sm-7" id="res-proyecto"></dd>
+
+          <dt class="col-sm-5">Horas estimadas</dt>
+          <dd class="col-sm-7" id="res-horas"></dd>
+
+          <dt class="col-sm-5">Sigma (Rayleigh)</dt>
+          <dd class="col-sm-7" id="res-sigma"></dd>
+
+          <dt class="col-sm-5">Densidad esperada</dt>
+          <dd class="col-sm-7" id="res-densidad-esp"></dd>
+
+          <dt class="col-sm-5">Densidad P90</dt>
+          <dd class="col-sm-7" id="res-densidad-p90"></dd>
+
+          <hr>
+
+          <dt class="col-sm-5">Defectos esperados (media)</dt>
+          <dd class="col-sm-7" id="res-defectos-esp"></dd>
+
+          <dt class="col-sm-5">Defectos en escenario P90</dt>
+          <dd class="col-sm-7" id="res-defectos-p90"></dd>
+        </dl>
+
+        <div id="resultado-vacio" class="text-muted">
+          Selecciona un proyecto y presiona <strong>Calcular predicción</strong>.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+async function cargarProyectos() {
+  const resp = await fetch('/api/proyectos');  // Endpoint para obtener los proyectos
+  const data = await resp.json();
+
+  const selectProyecto = document.getElementById('proyecto');
+  selectProyecto.innerHTML = '<option value="">Selecciona un proyecto</option>';  // Limpiar primero
+
+  if (data.proyectos) {
+    data.proyectos.forEach(p => {
+      const option = document.createElement('option');
+      option.value = p.id;
+      option.textContent = `${p.nombre} - ${p.horas_estimadas} hrs`;
+      selectProyecto.appendChild(option);
+    });
+  } else {
+    console.error("No se encontraron proyectos.");
+  }
+}
+
+cargarProyectos();
+
+async function calcularPrediccion() {
+  const proyectoId = document.getElementById('proyecto').value;
+  const errorBox = document.getElementById('mensaje-error');
+
+  if (!proyectoId) {
+    errorBox.textContent = 'Debes seleccionar un proyecto.';
+    errorBox.classList.remove('d-none');
+    return;
+  }
+
+  errorBox.classList.add('d-none');
+  const resp = await fetch(`/api/prediccion-defectos?proyecto_id=${proyectoId}`, {
+    method: 'POST'
+  });
+
+  const data = await resp.json();
+
+  if (!resp.ok || data.error) {
+    errorBox.textContent = data.error || 'Ocurrió un error al calcular la predicción.';
+    errorBox.classList.remove('d-none');
+    return;
+  }
+
+  document.getElementById('resultado-vacio').style.display = 'none';
+  document.getElementById('resultado-contenido').style.display = 'block';
+
+  document.getElementById('res-proyecto').textContent = data.proyecto_nombre;
+  document.getElementById('res-horas').textContent = data.horas_estimadas.toLocaleString('es-MX', { maximumFractionDigits: 0 });
+
+  document.getElementById('res-sigma').textContent = data.sigma.toFixed(4);
+  document.getElementById('res-densidad-esp').textContent = data.densidad_esperada.toFixed(3) + ' defectos / 1000 hrs';
+  document.getElementById('res-densidad-p90').textContent = data.densidad_p90.toFixed(3) + ' defectos / 1000 hrs';
+
+  document.getElementById('res-defectos-esp').textContent = data.defectos_esperados.toFixed(2) + ' defectos';
+  document.getElementById('res-defectos-p90').textContent = data.defectos_p90.toFixed(2) + ' defectos';
+}
+
+cargarProyectos();
+</script>
+
+{% endblock %}

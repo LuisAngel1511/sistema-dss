@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block content %}
+
+<h2 class="mb-4">Acceso Restringido</h2>
+
+<div class="card shadow-sm" style="max-width: 480px;">
+  <div class="card-body">
+    <h5 class="card-title">Predicción de Defectos (Solo Project Managers)</h5>
+    <p class="text-muted">
+      Esta herramienta está restringida a Project Managers. Ingresa la contraseña de equipo para continuar.
+    </p>
+
+    {% if error %}
+      <div class="alert alert-danger">{{ error }}</div>
+    {% endif %}
+
+    <form method="POST" action="{{ url_for('prediccion_login') }}">
+      <div class="mb-3">
+        <label class="form-label">Contraseña de equipo</label>
+        <input type="password" name="password" class="form-control" required>
+      </div>
+      <button type="submit" class="btn btn-primary w-100">Acceder</button>
+    </form>
+  </div>
+</div>
+
+{% endblock %}
